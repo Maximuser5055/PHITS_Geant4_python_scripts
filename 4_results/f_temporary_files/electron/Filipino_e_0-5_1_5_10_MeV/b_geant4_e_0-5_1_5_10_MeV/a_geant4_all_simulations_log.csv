@@ -1,0 +1,17 @@
+Phantom,Source Organ,Source Type,Source Energy (MeV),Parallel Mode,maxcas (nps if Geant4),maxbch (1 if Geant4),Total Elapsed Wall Time (s)
+Filipino Adult Female,Brain,e-,0.5,MT-32,500000000,1,1903.800833
+Filipino Adult Female,Ht-wall,e-,0.5,MT-32,500000000,1,2328.958389
+Filipino Adult Female,Kidneys,e-,0.5,MT-32,500000000,1,2415.512745
+Filipino Adult Female,Liver,e-,0.5,MT-32,500000000,1,1692.995368
+Filipino Adult Female,Pancreas,e-,0.5,MT-32,500000000,1,2118.852318
+Filipino Adult Female,Spleen,e-,0.5,MT-32,500000000,1,1874.445405
+Filipino Adult Female,Thyroid,e-,0.5,MT-32,500000000,1,3800.56822
+Filipino Adult Female,Uterus,e-,0.5,MT-32,500000000,1,2301.657255
+Filipino Adult Male,Brain,e-,0.5,MT-32,500000000,1,1990.481292
+Filipino Adult Male,Ht-wall,e-,0.5,MT-32,500000000,1,2212.617067
+Filipino Adult Male,Kidneys,e-,0.5,MT-32,500000000,1,2274.842982
+Filipino Adult Male,Liver,e-,0.5,MT-32,500000000,1,1857.122932
+Filipino Adult Male,Pancreas,e-,0.5,MT-32,500000000,1,2094.273052
+Filipino Adult Male,Prostate,e-,0.5,MT-32,500000000,1,2505.274028
+Filipino Adult Male,Spleen,e-,0.5,MT-32,500000000,1,1857.031841
+Filipino Adult Male,Thyroid,e-,0.5,MT-32,500000000,1,3703.180636
