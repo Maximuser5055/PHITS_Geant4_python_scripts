@@ -1,0 +1,14 @@
+Category,Source Type,Source Energy (MeV),Phantom,Source Organ,Count,Average (s),Average (dhms),StdDev (s),Minimum (s),Maximum (s),"Total Simulation Wall Time (sum of jobs, s)","Total Simulation Wall Time (sum of jobs, dhms)"
+Type + Energy,e-,0.05,,,16,640.44,0d 00h 10m 40s,78.47,559.51,828.06,,
+Phantom + Type + Energy,e-,0.05,Filipino Adult Female,,8,636.51,0d 00h 10m 37s,82.36,559.51,828.01,,
+Phantom + Type + Energy,e-,0.05,Filipino Adult Male,,8,644.37,0d 00h 10m 44s,79.85,575.83,828.06,,
+Source Organ + Type + Energy,e-,0.05,,Brain,2,649.25,0d 00h 10m 49s,29.09,628.68,669.82,,
+Source Organ + Type + Energy,e-,0.05,,Ht-wall,2,625.97,0d 00h 10m 26s,18.58,612.83,639.1,,
+Source Organ + Type + Energy,e-,0.05,,Kidneys,2,629.43,0d 00h 10m 29s,22.38,613.6,645.25,,
+Source Organ + Type + Energy,e-,0.05,,Liver,2,610.99,0d 00h 10m 11s,30.33,589.54,632.43,,
+Source Organ + Type + Energy,e-,0.05,,Pancreas,2,593.81,0d 00h 09m 54s,10.92,586.09,601.53,,
+Source Organ + Type + Energy,e-,0.05,,Prostate,1,636.28,0d 00h 10m 36s,,636.28,636.28,,
+Source Organ + Type + Energy,e-,0.05,,Spleen,2,567.67,0d 00h 09m 28s,11.54,559.51,575.83,,
+Source Organ + Type + Energy,e-,0.05,,Thyroid,2,828.04,0d 00h 13m 48s,0.03,828.01,828.06,,
+Source Organ + Type + Energy,e-,0.05,,Uterus,1,600.42,0d 00h 10m 00s,,600.42,600.42,,
+All simulations,,,,,16,640.44,0d 00h 10m 40s,78.47,559.51,828.06,10246.988183000001,0d 02h 50m 47s
