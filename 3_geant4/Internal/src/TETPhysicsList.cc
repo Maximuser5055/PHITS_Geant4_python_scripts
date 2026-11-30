@@ -36,6 +36,9 @@ TETPhysicsList::TETPhysicsList()
 	G4int verb=0;
 	SetVerboseLevel(verb);
 
+	// Set default secondary-particle production range cut
+    SetDefaultCutValue(1.0 * um);
+	
 	// EM physics
 	RegisterPhysics(new G4EmLivermorePhysics());
 
@@ -51,6 +54,8 @@ TETPhysicsList::~TETPhysicsList()
 
 void TETPhysicsList::SetCuts()
 {
+	// Apply the 1 um production range cut
+    // to gamma, electrons, and positrons
 	SetCutsWithDefault();
 }
 
