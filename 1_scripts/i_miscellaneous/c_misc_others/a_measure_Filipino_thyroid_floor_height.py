@@ -153,7 +153,7 @@ def calculate_phantom_measurements(node_file, ele_file, thyroid_id):
     total_height_cm = top_z_cm - floor_z_cm
 
     print(f"Reading ELE file: {ele_file}")
-    thyroid_node_ids = set()
+    thyroid_node_id_set = set()
 
     with open(ele_file, "r") as file:
         n_elements, nodes_per_element = read_ele_header(file)
@@ -179,7 +179,7 @@ def calculate_phantom_measurements(node_file, ele_file, thyroid_id):
 
             thyroid_elements = data[data[:, 5] == thyroid_id]
             if thyroid_elements.size:
-                thyroid_node_ids.update(
+                thyroid_node_id_set.update(
                     thyroid_elements[:, 1:5].ravel().tolist()
                 )
 
@@ -200,16 +200,16 @@ def calculate_phantom_measurements(node_file, ele_file, thyroid_id):
 
         process_chunk(chunk)
 
-    if not thyroid_node_ids:
+    if not thyroid_node_id_set:
         raise ValueError(
             f"No ELE elements were found for thyroid organ ID {thyroid_id} "
             f"in {ele_file}. Check the organ ID mapping."
         )
 
-    thyroid_node_ids = np.fromiter(
-        sorted(thyroid_node_ids), dtype=np.int64
+    thyroid_node_id_array = np.fromiter(
+        sorted(thyroid_node_id_set), dtype=np.int64
     )
-    thyroid_coordinates = coordinates[thyroid_node_ids]
+    thyroid_coordinates = coordinates[thyroid_node_id_array]
 
     if np.isnan(thyroid_coordinates).any():
         raise ValueError(
@@ -228,7 +228,7 @@ def calculate_phantom_measurements(node_file, ele_file, thyroid_id):
         "total_height_cm": total_height_cm,
         "mean_thyroid_z_cm": mean_thyroid_z_cm,
         "thyroid_to_floor_cm": thyroid_to_floor_cm,
-        "thyroid_node_count": len(thyroid_node_ids),
+        "thyroid_node_count": len(thyroid_node_id_array),
     }
 
 
