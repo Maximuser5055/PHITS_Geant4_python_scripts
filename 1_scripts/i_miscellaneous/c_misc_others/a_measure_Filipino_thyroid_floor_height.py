@@ -146,11 +146,16 @@ def read_ele_header(file):
 def calculate_phantom_measurements(node_file, ele_file, thyroid_id):
     coordinates = read_node_file(node_file)
 
-    # The phantom's floor is taken to be its lowest Z coordinate.
     valid_coordinates = coordinates[~np.isnan(coordinates[:, 2])]
-    floor_z_cm = float(np.min(valid_coordinates[:, 2]))
-    top_z_cm = float(np.max(valid_coordinates[:, 2]))
-    total_height_cm = top_z_cm - floor_z_cm
+    z_min_cm = float(np.min(valid_coordinates[:, 2]))
+    z_max_cm = float(np.max(valid_coordinates[:, 2]))
+
+    # Assume the feet/floor are at maximum Z and the head is at minimum Z.
+    floor_z_cm = z_max_cm
+    top_z_cm = z_min_cm
+
+    # Keep the total-height calculation unchanged.
+    total_height_cm = z_max_cm - z_min_cm
 
     print(f"Reading ELE file: {ele_file}")
     thyroid_node_id_set = set()
@@ -220,7 +225,8 @@ def calculate_phantom_measurements(node_file, ele_file, thyroid_id):
     # This represents the average vertical position of the thyroid mesh.
     mean_thyroid_z_cm = float(np.mean(thyroid_coordinates[:, 2]))
 
-    thyroid_to_floor_cm = mean_thyroid_z_cm - floor_z_cm
+    # Distance from the thyroid's mean Z position to the floor at maximum Z.
+    thyroid_to_floor_cm = floor_z_cm - mean_thyroid_z_cm
 
     return {
         "floor_z_cm": floor_z_cm,
@@ -259,8 +265,8 @@ def main():
         )
         results[sex] = result
 
-        print(f"Floor Z coordinate:             {result['floor_z_cm']:.3f} cm")
-        print(f"Top Z coordinate:               {result['top_z_cm']:.3f} cm")
+        print(f"Floor Z coordinate (maximum Z): {result['floor_z_cm']:.3f} cm")
+        print(f"Head Z coordinate (minimum Z):  {result['top_z_cm']:.3f} cm")
         print(f"Average total phantom height:   {result['total_height_cm']:.3f} cm")
         print(f"Mean thyroid Z coordinate:      {result['mean_thyroid_z_cm']:.3f} cm")
         print(f"Average thyroid-to-floor height:{result['thyroid_to_floor_cm']:8.3f} cm")
@@ -280,11 +286,28 @@ def main():
             f"{result['total_height_cm']:>22.3f}"
         )
 
+    # Arithmetic mean of the male and female phantom measurements.
+    average_thyroid_floor_cm = np.mean([
+        results["Male"]["thyroid_to_floor_cm"],
+        results["Female"]["thyroid_to_floor_cm"],
+    ])
+    average_total_height_cm = np.mean([
+        results["Male"]["total_height_cm"],
+        results["Female"]["total_height_cm"],
+    ])
+
+    print("-" * 58)
+    print(
+        f"{'Average':<12}"
+        f"{average_thyroid_floor_cm:>24.3f}"
+        f"{average_total_height_cm:>22.3f}"
+    )
+
     print("\nNote:")
     print(
-        "Thyroid-to-floor height is calculated as the mean Z coordinate "
-        "of the unique nodes belonging to thyroid tetrahedral elements, "
-        "minus the minimum Z coordinate of the whole phantom."
+        "Thyroid-to-floor height is calculated as the maximum Z coordinate "
+        "(feet/floor, assumed) minus the mean Z coordinate of the unique "
+        "nodes belonging to thyroid tetrahedral elements."
     )
     print(
         "Total phantom height is the maximum Z coordinate minus the "
