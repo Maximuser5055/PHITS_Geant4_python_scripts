@@ -3,6 +3,7 @@
 # Import necessary libraries
 import numpy as np
 import pandas as pd
+from pathlib import Path
 
 from b_config import a_config as config
 
@@ -357,184 +358,255 @@ def combine_target_organs_and_calculate_true_dose_and_SAFs(params):
 
             output_rows.append(row)
 
-        # ==========================================================
-        # Append fluence-to-dose response-function results
-        # ==========================================================
 
-        if not fluence_df.empty:
+    # ==========================================================
+    # Append fluence-to-dose response-function results
+    #
+    # IMPORTANT:
+    # Process the fluence file independently of c_geant4_dose_and_SAFs.csv.
+    # A DRF result can exist even when the corresponding direct-dose source
+    # simulation is absent from the current c file (e.g. a resumed run).
+    # ==========================================================
 
-            # Select the same source simulation
-            # as the current direct-dose group.
-            source_fluence = fluence_df[
-                (fluence_df["Phantom"] == group_key[0])
-                &
-                (
-                    fluence_df["Source Organ"].map(normalize_source_organ_name)
-                    == normalize_source_organ_name(group_key[2])
+    if not fluence_df.empty:
+
+        source_csv = getattr(config, "SOURCE_CSV", None)
+        if source_csv is None:
+            raise AttributeError(
+                "config.SOURCE_CSV is required to map fluence source names "
+                "to source-organ IDs."
+            )
+
+        source_csv = Path(source_csv)
+        source_mapping = pd.read_csv(source_csv, dtype=str).fillna("")
+
+        required_source_columns = {"Acronym", "ID number(s)"}
+        missing_source_columns = required_source_columns - set(source_mapping.columns)
+        if missing_source_columns:
+            raise ValueError(
+                "Source-organ mapping CSV is missing required column(s): "
+                f"{sorted(missing_source_columns)}. "
+                f"Found columns: {list(source_mapping.columns)}"
+            )
+
+        # Map normalized source names to the canonical source name and ID.
+        source_metadata = {}
+        for _, source_row in source_mapping.iterrows():
+            canonical_name = str(source_row["Acronym"]).strip()
+            source_id = str(source_row["ID number(s)"]).strip()
+
+            if not canonical_name or not source_id:
+                continue
+
+            source_metadata[normalize_source_organ_name(canonical_name)] = {
+                "name": canonical_name,
+                "id": source_id,
+            }
+
+            # Also accept the full source-region label when it differs
+            # from the acronym used in the SAF database.
+            if "Source region" in source_mapping.columns:
+                source_region = str(source_row["Source region"]).strip()
+                if source_region:
+                    source_metadata[normalize_source_organ_name(source_region)] = {
+                        "name": canonical_name,
+                        "id": source_id,
+                    }
+
+        selected_phantom_names = {
+            get_phantom(code).display_name for code in selected_phantoms
+        }
+
+        required_fluence_columns = {
+            "Phantom",
+            "Source Organ",
+            "Source Type",
+            "Source Energy (MeV)",
+            "Number of Particles",
+            "Organ ID",
+            "Marrow mass (kg)",
+            "Endosteum mass (kg)",
+            "Marrow dose (Gy/source)",
+            "Endosteum dose (Gy/source)",
+            "RBM Dose (Gy/source)",
+            "RBM SAF (kg^-1)",
+            "RBM Relative Error",
+            "RBM Statistical Uncertainty (%)",
+            "Endosteum Dose (Gy/source)",
+            "Endosteum SAF (kg^-1)",
+            "Endosteum Relative Error",
+            "Endosteum Statistical Uncertainty (%)",
+            "Total Active Marrow Mass (kg)",
+            "Total Endosteum Mass (kg)",
+        }
+        missing_fluence_columns = required_fluence_columns - set(fluence_df.columns)
+        if missing_fluence_columns:
+            raise ValueError(
+                "Fluence-to-dose CSV is missing required column(s): "
+                f"{sorted(missing_fluence_columns)}"
+            )
+
+        fluence_selected = fluence_df[
+            fluence_df["Phantom"].astype(str).isin(selected_phantom_names)
+        ].copy()
+
+        fluence_group_columns = [
+            "Phantom",
+            "Source Organ",
+            "Source Type",
+            "Source Energy (MeV)",
+        ]
+
+        for fluence_key, source_fluence in fluence_selected.groupby(
+            fluence_group_columns, dropna=False, sort=False
+        ):
+
+            phantom_name, source_organ, source_type, source_energy = fluence_key
+
+            source_lookup_key = normalize_source_organ_name(source_organ)
+            if source_lookup_key not in source_metadata:
+                raise ValueError(
+                    "Could not map fluence source organ to a source-organ ID: "
+                    f"{source_organ!r}. Check config.SOURCE_CSV."
                 )
-                &
-                (fluence_df["Source Type"] == group_key[3])
-                &
-                np.isclose(
-                    pd.to_numeric(
-                        fluence_df["Source Energy (MeV)"],
-                        errors="coerce",
-                    ),
-                    float(str(group_key[4])),
-                    rtol=1e-9,
-                    atol=1e-12,
+
+            source_info = source_metadata[source_lookup_key]
+            source_organ_id = source_info["id"]
+            canonical_source_name = source_info["name"]
+
+            # The aggregate RBM/endosteum results are stored once per
+            # source simulation, alongside the skeletal-site rows.
+            summary_mask = (
+                source_fluence["RBM Dose (Gy/source)"].notna()
+                | source_fluence["Endosteum Dose (Gy/source)"].notna()
+            )
+            summary_rows = source_fluence.loc[summary_mask]
+
+            if summary_rows.empty:
+                raise ValueError(
+                    "No aggregate RBM/endosteum result row was found for "
+                    f"{phantom_name} | {source_organ} | {source_type} | "
+                    f"{source_energy} MeV."
                 )
+
+            # Ensure there is only one consistent aggregate result.
+            summary_columns = [
+                "RBM Dose (Gy/source)",
+                "RBM SAF (kg^-1)",
+                "RBM Relative Error",
+                "RBM Statistical Uncertainty (%)",
+                "Endosteum Dose (Gy/source)",
+                "Endosteum SAF (kg^-1)",
+                "Endosteum Relative Error",
+                "Endosteum Statistical Uncertainty (%)",
+                "Total Active Marrow Mass (kg)",
+                "Total Endosteum Mass (kg)",
+                "Number of Particles",
             ]
+            for column in summary_columns:
+                if summary_rows[column].dropna().nunique() > 1:
+                    raise ValueError(
+                        f"Inconsistent aggregate values in {column} for "
+                        f"{phantom_name} | {source_organ} | {source_type} | "
+                        f"{source_energy} MeV."
+                    )
+
+            fluence_result = summary_rows.iloc[0]
+
+            particle_counts = source_fluence["Number of Particles"].dropna().unique()
+            if len(particle_counts) != 1:
+                raise ValueError(
+                    "Inconsistent Number of Particles in fluence results for "
+                    f"{phantom_name} | {source_organ} | {source_type} | "
+                    f"{source_energy} MeV."
+                )
+            fluence_nps = particle_counts[0]
 
             # ------------------------------------------------------
-            # Keep the complete skeletal-region table.
+            # Red (active) marrow
             # ------------------------------------------------------
 
-            if not source_fluence.empty:
+            if pd.notna(fluence_result["RBM Dose (Gy/source)"]):
 
-                fluence_result = source_fluence.iloc[0]
+                marrow_site_mask = (
+                    source_fluence["Marrow mass (kg)"].notna()
+                    & source_fluence["Marrow dose (Gy/source)"].notna()
+                )
+                marrow_ids = (
+                    source_fluence.loc[marrow_site_mask, "Organ ID"]
+                    .dropna()
+                    .astype(int)
+                    .drop_duplicates()
+                    .astype(str)
+                    .tolist()
+                )
 
-                # --------------------------------------------------
-                # RBM
-                # --------------------------------------------------
+                output_rows.append({
+                    "Phantom": phantom_name,
+                    "Source Organ ID": source_organ_id,
+                    "Source Organ Name": canonical_source_name,
+                    "Source Type": source_type,
+                    "Source Energy (MeV)": source_energy,
+                    "Number of Particles": fluence_nps,
+                    "Target Organ IDs": "_".join(marrow_ids),
+                    "Target Region Name": RBM_REGION,
+                    "Target Region Mass (g)": (
+                        fluence_result["Total Active Marrow Mass (kg)"] * 1000.0
+                    ),
+                    "Dose (Gy/source)": fluence_result["RBM Dose (Gy/source)"],
+                    "SAF (kg^-1)": fluence_result["RBM SAF (kg^-1)"],
+                    "Relative Error": fluence_result["RBM Relative Error"],
+                    "Statistical Uncertainty (%)": (
+                        fluence_result["RBM Statistical Uncertainty (%)"]
+                    ),
+                    "Calculation Method": (
+                        "Fluence-to-dose response functions"
+                    ),
+                })
 
-                if pd.notna(fluence_result["RBM Dose (Gy/source)"]):
+            # ------------------------------------------------------
+            # 50-um endosteal region
+            # ------------------------------------------------------
 
-                    output_rows.append({
+            if pd.notna(fluence_result["Endosteum Dose (Gy/source)"]):
 
-                        "Phantom":
-                            fluence_result["Phantom"],
+                endosteum_site_mask = (
+                    source_fluence["Endosteum mass (kg)"].notna()
+                    & source_fluence["Endosteum dose (Gy/source)"].notna()
+                )
+                endosteum_ids = (
+                    source_fluence.loc[endosteum_site_mask, "Organ ID"]
+                    .dropna()
+                    .astype(int)
+                    .drop_duplicates()
+                    .astype(str)
+                    .tolist()
+                )
 
-                        "Source Organ ID":
-                            group_key[1],
-
-                        "Source Organ Name":
-                            group_key[2],
-
-                        "Source Type":
-                            fluence_result["Source Type"],
-
-                        "Source Energy (MeV)":
-                            fluence_result[
-                                "Source Energy (MeV)"
-                            ],
-
-                        "Number of Particles":
-                            number_of_particles,
-
-                        "Target Organ IDs":
-                            "_".join(
-                                source_fluence.loc[
-                                    source_fluence["Marrow mass (kg)"].notna(),
-                                    "Organ ID"
-                                ]
-                                .astype(int)
-                                .astype(str)
-                                .tolist()
-                            ),
-
-                        "Target Region Name":
-                            RBM_REGION,
-
-                        "Target Region Mass (g)":
-                            fluence_result[
-                                "Total Active Marrow Mass (kg)"
-                            ] * 1000.0,
-
-                        "Dose (Gy/source)":
-                            fluence_result[
-                                "RBM Dose (Gy/source)"
-                            ],
-
-                        "SAF (kg^-1)":
-                            fluence_result[
-                                "RBM SAF (kg^-1)"
-                            ],
-
-                        "Relative Error":
-                            fluence_result[
-                                "RBM Relative Error"
-                            ],
-
-                        "Statistical Uncertainty (%)":
-                            fluence_result[
-                                "RBM Statistical Uncertainty (%)"
-                            ],
-
-                        "Calculation Method":
-                            "Fluence-to-dose response functions",
-                    })
-
-                # --------------------------------------------------
-                # Endosteum
-                # --------------------------------------------------
-
-                if pd.notna(fluence_result["Endosteum Dose (Gy/source)"]):
-
-                    output_rows.append({
-
-                        "Phantom":
-                            fluence_result["Phantom"],
-
-                        "Source Organ ID":
-                            group_key[1],
-
-                        "Source Organ Name":
-                            group_key[2],
-
-                        "Source Type":
-                            fluence_result["Source Type"],
-
-                        "Source Energy (MeV)":
-                            fluence_result[
-                                "Source Energy (MeV)"
-                            ],
-
-                        "Number of Particles":
-                            number_of_particles,
-
-                        "Target Organ IDs":
-                            "_".join(
-                                source_fluence.loc[
-                                    source_fluence["Endosteum mass (kg)"].notna(),
-                                    "Organ ID"
-                                ]
-                                .astype(int)
-                                .astype(str)
-                                .tolist()
-                            ),
-
-                        "Target Region Name":
-                            ENDOSTEUM_REGION,
-
-                        "Target Region Mass (g)":
-                            fluence_result[
-                                "Total Endosteum Mass (kg)"
-                            ] * 1000.0,
-
-                        "Dose (Gy/source)":
-                            fluence_result[
-                                "Endosteum Dose (Gy/source)"
-                            ],
-
-                        "SAF (kg^-1)":
-                            fluence_result[
-                                "Endosteum SAF (kg^-1)"
-                            ],
-
-                        "Relative Error":
-                            fluence_result[
-                                "Endosteum Relative Error"
-                            ],
-
-                        "Statistical Uncertainty (%)":
-                            fluence_result[
-                                "Endosteum Statistical Uncertainty (%)"
-                            ],
-
-                        "Calculation Method":
-                            "Fluence-to-dose response functions",
-                    })
+                output_rows.append({
+                    "Phantom": phantom_name,
+                    "Source Organ ID": source_organ_id,
+                    "Source Organ Name": canonical_source_name,
+                    "Source Type": source_type,
+                    "Source Energy (MeV)": source_energy,
+                    "Number of Particles": fluence_nps,
+                    "Target Organ IDs": "_".join(endosteum_ids),
+                    "Target Region Name": ENDOSTEUM_REGION,
+                    "Target Region Mass (g)": (
+                        fluence_result["Total Endosteum Mass (kg)"] * 1000.0
+                    ),
+                    "Dose (Gy/source)": (
+                        fluence_result["Endosteum Dose (Gy/source)"]
+                    ),
+                    "SAF (kg^-1)": fluence_result["Endosteum SAF (kg^-1)"],
+                    "Relative Error": fluence_result["Endosteum Relative Error"],
+                    "Statistical Uncertainty (%)": (
+                        fluence_result["Endosteum Statistical Uncertainty (%)"]
+                    ),
+                    "Calculation Method": (
+                        "Fluence-to-dose response functions"
+                    ),
+                })
 
     # ==========================================================
     # Save output

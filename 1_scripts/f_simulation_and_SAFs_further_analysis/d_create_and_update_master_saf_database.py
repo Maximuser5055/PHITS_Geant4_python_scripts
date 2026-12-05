@@ -5,6 +5,7 @@
 # current result files are deleted.
 
 from pathlib import Path
+import shutil
 
 import pandas as pd
 
@@ -819,7 +820,8 @@ def update_master_saf_database(params):
         )
 
         print(
-            "[2] Replace with new results"
+            "[2] Replace matching target-region/method rows with new results "
+            "(preserve rows absent from the current batch)"
         )
 
         while True:
@@ -873,39 +875,84 @@ def update_master_saf_database(params):
     )
 
     # --------------------------------------------------------
-    # Remove existing simulations that are being replaced
+    # Remove only existing rows that are actually being replaced.
+    #
+    # IMPORTANT:
+    # A source simulation may be represented by multiple result
+    # batches. For example, c_geant4_dose_and_SAFs.csv may contain
+    # normal target-organ rows at 0.1 MeV, while the independently
+    # generated fluence-to-dose file contributes only skeletal rows
+    # at 10 MeV.
+    #
+    # Therefore, replacing an entire source simulation would delete
+    # valid target regions that are absent from the current batch.
+    # Replacement is performed at the row level:
+    #   Phantom + Source Organ ID + Source Type + Energy
+    #   + Target Region Name + Calculation Method
+    #
+    # For non-skeletal rows, Calculation Method is normally blank.
     # --------------------------------------------------------
 
     database_to_keep = existing_database.copy()
 
-    if override_duplicates:
+    if override_duplicates and not duplicate_simulations.empty:
 
-        for _, key in duplicate_simulations.iterrows():
+        replacement_columns = [
+            "Phantom",
+            "Source Organ ID",
+            "Source Type",
+            "Source Energy (MeV)",
+            "Target Region Name",
+            "Calculation Method",
+        ]
 
-            mask = (
-                (database_to_keep["Phantom"] == key["Phantom"])
-                &
-                (
-                    database_to_keep["Source Organ ID"]
-                    == key["Source Organ ID"]
-                )
-                &
-                (
-                    database_to_keep["Source Type"]
-                    == key["Source Type"]
-                )
-                &
-                (
-                    database_to_keep["Source Energy (MeV)"]
-                    == key["Source Energy (MeV)"]
-                )
-            )
+        # Build unique keys for rows supplied by the current batch.
+        replacement_keys = (
+            current_results[replacement_columns]
+            .drop_duplicates()
+            .copy()
+        )
 
-            database_to_keep = (
-                database_to_keep[
-                    ~mask
-                ]
-            )
+        # Use an explicit sentinel for missing calculation methods
+        # so non-skeletal rows can be matched consistently.
+        missing_method_sentinel = "__NO_CALCULATION_METHOD__"
+
+        existing_keys = database_to_keep[replacement_columns].copy()
+        current_keys = replacement_keys.copy()
+
+        existing_keys["Calculation Method"] = (
+            existing_keys["Calculation Method"]
+            .fillna(missing_method_sentinel)
+            .astype(str)
+        )
+        current_keys["Calculation Method"] = (
+            current_keys["Calculation Method"]
+            .fillna(missing_method_sentinel)
+            .astype(str)
+        )
+
+        # Convert key rows to tuples. This avoids a merge that could
+        # multiply rows if the incoming key table contains duplicates.
+        keys_to_replace = set(
+            current_keys.itertuples(index=False, name=None)
+        )
+        existing_row_keys = list(
+            existing_keys.itertuples(index=False, name=None)
+        )
+
+        rows_to_remove = pd.Series(
+            [key in keys_to_replace for key in existing_row_keys],
+            index=database_to_keep.index,
+        )
+
+        removed_count = int(rows_to_remove.sum())
+        database_to_keep = database_to_keep.loc[~rows_to_remove].copy()
+
+        print(
+            f"\\n[REPLACE] Replaced {removed_count} existing row(s) "
+            "matching target region and calculation method. "
+            "Existing rows absent from the current batch were preserved."
+        )
 
     # --------------------------------------------------------
     # Concatenate existing + new results
@@ -980,6 +1027,14 @@ def update_master_saf_database(params):
     # --------------------------------------------------------
     # Write database
     # --------------------------------------------------------
+
+    # Preserve the previous master database before overwriting it.
+    if database_file.exists():
+        backup_file = database_file.with_suffix(
+            database_file.suffix + ".bak"
+        )
+        shutil.copy2(database_file, backup_file)
+        print(f"Previous master database backed up to:\\n  {backup_file}")
 
     combined_database.to_csv(database_file, index=False)
 
