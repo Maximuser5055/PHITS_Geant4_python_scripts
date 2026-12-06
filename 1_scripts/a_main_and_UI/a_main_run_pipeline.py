@@ -26,7 +26,7 @@ def main():
 
         from e_geant4 import (
             build_geant4,
-            #geant4_generate_inputs,
+            geant4_generate_inputs,
             run_geant4,
             geant4_extract_metadata_stats,
             geant4_calculate_dose_and_SAFs,
@@ -58,7 +58,7 @@ def main():
         elif params["simulation_code"] == "GEANT4":
 
             build_geant4(params)
-            #geant4_generate_inputs(params)
+            geant4_generate_inputs(params)
             run_geant4(params)
             geant4_extract_metadata_stats()
             calculate_extra_metadata(params)
