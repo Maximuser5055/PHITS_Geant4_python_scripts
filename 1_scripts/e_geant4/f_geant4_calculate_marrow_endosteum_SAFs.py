@@ -409,6 +409,7 @@ def calculate_from_fluence(
     skeletal_masses,
     rbm_ids,
     endosteum_ids,
+    all_skeletal_ids,
     source_energy,
     source_organ,
     source_type,
@@ -489,7 +490,10 @@ def calculate_from_fluence(
     # Skeletal IDs from ICRP 116 Table D.1
     # ========================================================
 
-    skeletal_ids = (rbm_ids | endosteum_ids)
+    # Use every configured skeletal region for the tissue-mass denominator,
+    # not only regions with a nonzero/available dose result.
+    mass_skeletal_ids = set(all_skeletal_ids)
+    skeletal_ids = set(rbm_ids) | set(endosteum_ids)
 
     # ========================================================
     # CHECK THAT ALL MASSES EXIST
@@ -498,13 +502,30 @@ def calculate_from_fluence(
     missing_mass_ids = [
         organ_id
         for organ_id
-        in skeletal_ids
+        in mass_skeletal_ids
         if organ_id
         not in skeletal_masses.index
     ]
 
     if missing_mass_ids:
         raise RuntimeError(f"Missing skeletal tissue masses for IDs: {missing_mass_ids}")
+
+    # Total tissue masses include ALL configured skeletal regions,
+    # independently of whether a region has a dose result.
+    all_ids = sorted(mass_skeletal_ids)
+    marrow_masses_g = pd.to_numeric(
+        skeletal_masses.loc[all_ids, marrow_column], errors="coerce"
+    )
+    endosteum_masses_g = pd.to_numeric(
+        skeletal_masses.loc[all_ids, endosteum_column], errors="coerce"
+    )
+    if not np.isfinite(marrow_masses_g.to_numpy(dtype=float)).all():
+        raise RuntimeError("Missing/invalid marrow mass for one or more configured skeletal IDs.")
+    if not np.isfinite(endosteum_masses_g.to_numpy(dtype=float)).all():
+        raise RuntimeError("Missing/invalid endosteum mass for one or more configured skeletal IDs.")
+
+    total_marrow_mass_kg_all = marrow_masses_g.sum() / 1000.0
+    total_endosteum_mass_kg_all = endosteum_masses_g.sum() / 1000.0
 
     # ========================================================
     # CALCULATE EACH SKELETAL SITE
@@ -806,16 +827,14 @@ def calculate_from_fluence(
 
     if rbm_results.empty:
 
-        total_marrow_mass_kg = np.nan
+        total_marrow_mass_kg = total_marrow_mass_kg_all
         rbm_dose = np.nan
         rbm_relative_error = np.nan
         rbm_statistical_uncertainty = np.nan
 
     else:
 
-        total_marrow_mass_kg = (
-            rbm_results["Marrow mass (kg)"].sum()
-        )
+        total_marrow_mass_kg = total_marrow_mass_kg_all
 
         rbm_results["Marrow mass fraction"] = (
             rbm_results["Marrow mass (kg)"]
@@ -871,16 +890,14 @@ def calculate_from_fluence(
 
     if endosteum_results.empty:
 
-        total_endosteum_mass_kg = np.nan
+        total_endosteum_mass_kg = total_endosteum_mass_kg_all
         endosteum_dose = np.nan
         endosteum_relative_error = np.nan
         endosteum_statistical_uncertainty = np.nan
 
     else:
 
-        total_endosteum_mass_kg = (
-            endosteum_results["Endosteum mass (kg)"].sum()
-        )
+        total_endosteum_mass_kg = total_endosteum_mass_kg_all
 
         endosteum_results[
             "Endosteum mass fraction"
@@ -1386,6 +1403,7 @@ def geant4_calculate_marrow_endosteum_SAFs(params):
                 skeletal_masses,
                 rbm_ids,
                 endosteum_ids,
+                get_skeletal_ids(phantom_code),
                 source_energy,
                 source_organ,
                 source_type,
