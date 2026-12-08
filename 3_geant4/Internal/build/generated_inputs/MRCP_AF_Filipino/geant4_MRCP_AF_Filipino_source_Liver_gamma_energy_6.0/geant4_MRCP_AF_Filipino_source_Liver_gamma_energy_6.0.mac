@@ -1,0 +1,5 @@
+# ParticleGun macro:
+# 6.0 MeV-gamma source
+/gun/particle gamma
+/gun/energy 6.0 MeV
+
