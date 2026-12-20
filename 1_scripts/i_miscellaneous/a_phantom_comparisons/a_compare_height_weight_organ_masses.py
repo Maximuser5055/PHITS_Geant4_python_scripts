@@ -18,7 +18,7 @@ from openpyxl.worksheet.properties import PageSetupProperties
 #     "ICRP145_Resized"
 #     "Filipino"
 #
-COMPARISON_GROUP_A = "ICRP145"
+COMPARISON_GROUP_A = "ICRP145_Resized"
 COMPARISON_GROUP_B = "Filipino"
 
 
