@@ -557,24 +557,28 @@ def get_user_parameters():
 
         while True:
 
-            
             choice = input(
                 f"\nWARNING: Existing generated inputs were found in:\n"
                 f"    {generated_inputs_dir}\n\n"
-                "Note: It is best to delete the entire inputs folder."
-                f"\nDelete this entire folder and create a fresh start? "
-                f"(Y/N): "
+                "Keep the existing generated inputs? [Y/n]: "
             ).strip().upper()
 
-            
-            if choice in ("Y", "YES"):
-                shutil.rmtree(generated_inputs_dir)
-                print("\nGenerated inputs folder deleted.")
-
+            # Default to keeping existing inputs when the user presses Enter.
+            if choice in ("", "Y", "YES"):
+                print("\nKeeping existing generated inputs.")
                 break
 
             elif choice in ("N", "NO"):
-                print("\nKeeping existing generated inputs.")
+                confirm = input(
+                    "\nDelete the entire generated inputs folder and "
+                    "create a fresh start? [y/N]: "
+                ).strip().upper()
+
+                if confirm in ("Y", "YES"):
+                    shutil.rmtree(generated_inputs_dir)
+                    print("\nGenerated inputs folder deleted.")
+                else:
+                    print("\nKeeping existing generated inputs.")
 
                 break
 
