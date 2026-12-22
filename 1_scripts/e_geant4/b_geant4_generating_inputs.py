@@ -129,13 +129,14 @@ def geant4_generate_inputs(params):
         for phantom in phantoms
     }
     num_energies = len(source_energies)
-    expected_jobs = sum(num_source_organs.values()) * num_energies
 
     print(
-        f"Generated {total_jobs} Geant4 job(s) "
+        f"Total planned Geant4 jobs: {total_jobs} "
         f"({total_jobs} .in files, {total_jobs} .mac files, "
         f"and {total_jobs} source_id.txt files)."
     )
+    print(f"Existing files preserved: {existing_files}")
+    print(f"Missing files generated: {missing_files}")
     print(
         f"Configuration: {num_phantoms} phantom type(s), "
         f"{sum(num_source_organs.values())} source-organ groups across selected "

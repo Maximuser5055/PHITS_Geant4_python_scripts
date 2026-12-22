@@ -129,7 +129,7 @@ RESULTS_GEANT4_DIR = RESULTS_DIR / "b_geant4"
 # PHITS or Geant4
 ############################
 
-SIMULATION_CODE = "PHITS"
+SIMULATION_CODE = "GEANT4"
 
 ############################
 # PHITS Settings
@@ -174,9 +174,9 @@ MEV_TO_J = 1.6021766339999e-13
 
 THREADS = 12
 
-SOURCE_ENERGIES = [0.1]
+SOURCE_ENERGIES = [0.6]
 
-SELECTED_SOURCE_TYPE = "photon"
+SELECTED_SOURCE_TYPE = "gamma"
 
 FLUENCE_SOURCE_TYPES = [
     "photon",

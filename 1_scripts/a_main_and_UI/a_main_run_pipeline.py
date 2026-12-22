@@ -8,7 +8,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
 def main():
-
+    
     from a_main_and_UI.b_input_user_parameters import get_user_parameters
     params = get_user_parameters() # Get user inputs
 
@@ -46,9 +46,12 @@ def main():
         # Transport simulation
         # --------------------------------------------------------
 
+        from a_main_and_UI.c_check_particle_histories import check_source_particle_histories
+        
         if params["simulation_code"] == "PHITS":
 
             phits_generate_inputs(params)
+            if not check_source_particle_histories(params): return
             run_phits(params)
             phits_extract_metadata_stats()
             calculate_extra_metadata(params)
@@ -59,6 +62,7 @@ def main():
 
             build_geant4(params)
             geant4_generate_inputs(params)
+            if not check_source_particle_histories(params): return
             run_geant4(params)
             geant4_extract_metadata_stats()
             calculate_extra_metadata(params)
