@@ -80,6 +80,8 @@ def build_multi_source_block(source_ids, masses, source_type, energy):
 def phits_generate_inputs(params):
 
     total_files = 0
+    existing_files = 0
+    missing_files = 0
 
     # Read input template and define paths for phantom and interaction model files
     template = config.INPUT_TEMPLATE_FILE.read_text()
@@ -191,14 +193,31 @@ def phits_generate_inputs(params):
                     phantom_spec.node_file,
                     phantom_spec.element_file,
                 ):
-                    shutil.copy2(phantom_file, phantom_dir / phantom_file.name)
+                    destination = phantom_dir / phantom_file.name
+                    if not destination.exists():
+                        shutil.copy2(phantom_file, destination)
 
-                # Write the input file
-                (job_dir / filename).write_text(text)
+                # Check the input filename only; never overwrite an existing file.
+                input_path = job_dir / filename
+                if input_path.exists():
+                    existing_files += 1
+                else:
+                    input_path.write_text(text)
+                    missing_files += 1
 
                 total_files += 1
 
     print(f"\nGenerated PHITS inputs in {base_output_dir}")
+
+    if existing_files == 0:
+        print("Generated-input check: No matching files exist.")
+    elif missing_files == 0:
+        print("Generated-input check: All matching files exist.")
+        print("All planned PHITS input filenames were already present; no inputs were regenerated.")
+    else:
+        print("Generated-input check: Some matching files exist.")
+        print(f"Preserved {existing_files} existing input file(s) and generated {missing_files} missing input file(s).")
+
 
     num_phantoms = len(phantoms)
     num_organs_per_phantom = len(group_source_organs(SOURCE_ORGANS[phantoms[0]]))

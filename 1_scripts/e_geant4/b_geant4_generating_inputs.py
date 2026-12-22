@@ -22,6 +22,8 @@ def _group_source_regions(source_organs):
 
 def geant4_generate_inputs(params):
     total_jobs = 0
+    existing_files = 0
+    missing_files = 0
 
     geant4_source_types = config.GEANT4_SOURCE_TYPES
 
@@ -74,7 +76,12 @@ def geant4_generate_inputs(params):
                 mac_text = mac_text.replace("{{ENERGY}}", str(energy))
 
                 mac_filename = f"{basename}.mac"
-                (job_dir / mac_filename).write_text(mac_text)
+                mac_path = job_dir / mac_filename
+                if mac_path.exists():
+                    existing_files += 1
+                else:
+                    mac_path.write_text(mac_text)
+                    missing_files += 1
 
                 # Generate example.in.
                 in_text = input_template
@@ -83,16 +90,38 @@ def geant4_generate_inputs(params):
                 in_text = in_text.replace("{{SOURCE_MAC}}", mac_filename)
 
                 in_filename = f"{basename}.in"
-                (job_dir / in_filename).write_text(in_text)
+                in_path = job_dir / in_filename
+                if in_path.exists():
+                    existing_files += 1
+                else:
+                    in_path.write_text(in_text)
+                    missing_files += 1
 
                 # Multiple IDs belonging to one named source organ are
                 # comma-separated, e.g. "9700,9900" for both lungs.
                 source_ids_text = ",".join(str(organ_id) for organ_id in organ_ids)
-                (job_dir / "source_id.txt").write_text(source_ids_text + "\n")
+                source_id_path = job_dir / "source_id.txt"
+                if source_id_path.exists():
+                    existing_files += 1
+                else:
+                    source_id_path.write_text(source_ids_text + "\n")
+                    missing_files += 1
 
                 total_jobs += 1
 
     print(f"\\nGenerated Geant4 inputs in {base_output_dir}")
+
+    if existing_files == 0:
+        print("Generated-input check: No matching files exist.")
+    elif missing_files == 0:
+        print("Generated-input check: All matching files exist.")
+        print("All planned Geant4 input filenames were already present; no inputs were regenerated.")
+    else:
+        print("Generated-input check: Some matching files exist.")
+        print("Preserved {} existing file(s) and generated {} missing file(s).".format(
+            existing_files, missing_files
+        ))
+
 
     num_phantoms = len(phantoms)
     num_source_organs = {

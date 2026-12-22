@@ -2,7 +2,6 @@
 
 # Import necessary libraries
 from pathlib import Path
-import shutil
 import os
 
 import b_config.a_config as config
@@ -539,51 +538,6 @@ def get_user_parameters():
 
     elif simulation_code == "GEANT4":
         config.update_config("NPS", nps)
-
-    ############################
-    # Fresh start
-    ############################
-
-    if simulation_code == "PHITS":
-        generated_inputs_dir = config.GENERATED_INPUTS_DIR
-
-    elif simulation_code == "GEANT4":
-        generated_inputs_dir = config.GEANT4_GENERATED_INPUTS_DIR
-
-    else:
-        raise ValueError(f"Unsupported simulation code: {simulation_code}")
-
-    if redo_saf_calculations and generated_inputs_dir.exists():
-
-        while True:
-
-            choice = input(
-                f"\nWARNING: Existing generated inputs were found in:\n"
-                f"    {generated_inputs_dir}\n\n"
-                "Keep the existing generated inputs? [Y/n]: "
-            ).strip().upper()
-
-            # Default to keeping existing inputs when the user presses Enter.
-            if choice in ("", "Y", "YES"):
-                print("\nKeeping existing generated inputs.")
-                break
-
-            elif choice in ("N", "NO"):
-                confirm = input(
-                    "\nDelete the entire generated inputs folder and "
-                    "create a fresh start? [y/N]: "
-                ).strip().upper()
-
-                if confirm in ("Y", "YES"):
-                    shutil.rmtree(generated_inputs_dir)
-                    print("\nGenerated inputs folder deleted.")
-                else:
-                    print("\nKeeping existing generated inputs.")
-
-                break
-
-            else:
-                print("\nInvalid choice. Please enter Y or N.")
 
     ############################
     # Create required directories
