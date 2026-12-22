@@ -109,7 +109,7 @@ def geant4_generate_inputs(params):
 
                 total_jobs += 1
 
-    print(f"\\nGenerated Geant4 inputs in {base_output_dir}")
+    print(f"\nGenerated Geant4 inputs in {base_output_dir}")
 
     if existing_files == 0:
         print("Generated-input check: No matching files exist.")
