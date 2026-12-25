@@ -112,6 +112,47 @@ def phits_generate_inputs(params):
 
     skeletal_regions = " ".join(str(region) for region in skeletal_ids)
     
+
+    # Check all planned PHITS input and copied phantom files before writing.
+    planned_input_paths = []
+    planned_phantom_paths = []
+    for phantom in phantoms:
+        spec = PHANTOMS[phantom]
+        grouped = group_source_organs(SOURCE_ORGANS[phantom])
+        phantom_dir = base_output_dir / phantom / "phantoms"
+        planned_phantom_paths.extend(
+            phantom_dir / item.name
+            for item in (spec.cell_file, spec.material_file, spec.node_file, spec.element_file)
+        )
+        for energy in params["source_energies"]:
+            for organ_name in grouped:
+                safe_name = organ_name.replace(",", "").replace(" ", "_")
+                filename = (
+                    f"phits_{phantom}_source_{safe_name}_"
+                    f"{params['source_type']}_energy_{energy}.inp"
+                )
+                planned_input_paths.append(
+                    base_output_dir / phantom / filename.removesuffix(".inp") / filename
+                )
+
+    planned_paths = planned_input_paths + planned_phantom_paths
+    existing_planned_paths = [path for path in planned_paths if path.exists()]
+    overwrite_existing = False
+    if existing_planned_paths:
+        print("\n" + "=" * 90)
+        print("EXISTING PHITS INPUT FILES FOUND")
+        print(f"{len(existing_planned_paths)} of {len(planned_paths)} planned files already exist.")
+        while True:
+            choice = input("Preserve existing files? [Y/n]: ").strip().lower()
+            if choice in {"", "y", "yes"}:
+                print("Preserving existing PHITS input files.")
+                break
+            if choice in {"n", "no"}:
+                overwrite_existing = True
+                print("Overwriting existing PHITS input and phantom files.")
+                break
+            print("Please enter Y or n.")
+
     for phantom in phantoms:
 
         phantom_spec = PHANTOMS[phantom]
@@ -194,29 +235,35 @@ def phits_generate_inputs(params):
                     phantom_spec.element_file,
                 ):
                     destination = phantom_dir / phantom_file.name
-                    if not destination.exists():
+                    if not destination.exists() or overwrite_existing:
                         shutil.copy2(phantom_file, destination)
 
                 # Check the input filename only; never overwrite an existing file.
                 input_path = job_dir / filename
-                if input_path.exists():
+                existed = input_path.exists()
+                if existed and not overwrite_existing:
                     existing_files += 1
                 else:
                     input_path.write_text(text)
-                    missing_files += 1
+                    if existed:
+                        existing_files += 1
+                    else:
+                        missing_files += 1
 
                 total_files += 1
 
     print(f"\nGenerated PHITS inputs in {base_output_dir}")
 
     if existing_files == 0:
-        print("Generated-input check: No matching files exist.")
+        print("Generated-input check: No matching input files existed; all planned inputs were generated.")
+    elif overwrite_existing:
+        print(f"Overwrote {existing_files} existing input file(s) and generated {missing_files} missing input file(s).")
     elif missing_files == 0:
         print("Generated-input check: All matching files exist.")
         print("All planned PHITS input filenames were already present; no inputs were regenerated.")
     else:
         print("Generated-input check: Some matching files exist.")
-        print(f"Preserved {existing_files} existing input file(s) and generated {missing_files} missing input file(s).")
+        print(f"Generated {missing_files} missing input file(s).")
 
 
     num_phantoms = len(phantoms)
